@@ -784,10 +784,26 @@
             </div>
             <div>
               <label class="text-[11px] font-semibold text-zinc-500 block mb-1">我的操作身份</label>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button id="set-role-mom" type="button" class="ios-btn py-2 rounded-xl text-xs font-bold bg-ios-pink text-white">👩 妈妈</button>
-                <button id="set-role-dad" type="button" class="ios-btn py-2 rounded-xl text-xs font-semibold bg-[#F2F2F7] dark:bg-[#2C2C2E]">👨 爸爸</button>
-              </div>
+              <div id="settings-role-list" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- 自定义操作身份 -->
+          <div class="p-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2">
+            <div class="text-[11px] font-semibold text-zinc-500">➕ 添加自定义操作身份（如 奶奶 / 爷爷 / 月嫂 / 外婆）</div>
+            <div class="flex items-center gap-1.5">
+              <select id="custom-role-icon-select" class="px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold shrink-0">
+                <option value="👵">👵</option>
+                <option value="👴">👴</option>
+                <option value="👩‍🍼">👩‍🍼</option>
+                <option value="🧑">🧑</option>
+                <option value="👩">👩</option>
+                <option value="👨">👨</option>
+                <option value="👧">👧</option>
+                <option value="👦">👦</option>
+              </select>
+              <input type="text" id="custom-role-name-input" maxlength="10" placeholder="输入身份名称，如 奶奶" class="w-full min-w-0 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-700 text-xs" />
+              <button id="btn-add-custom-role" type="button" class="ios-btn px-3 py-1.5 rounded-xl bg-ios-purple text-white text-xs font-bold shrink-0">+ 添加</button>
             </div>
           </div>
 
@@ -1743,6 +1759,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         settings: {
           theme: 'system',
           authorRole: 'mom',
+          customRoles: [],
           familyCode: DEFAULT_FAMILY_CODE,
           customSupabaseUrl: '',
           customSupabaseKey: '',
@@ -1878,7 +1895,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
       }
 
       // ==================== Capacitor 原生 iOS / Android 本地通知调度引擎（锁屏/后台可用） ====================
-      const ANDROID_ALARM_CHANNEL_ID = 'baby_feeding_alarm_v2';
+      const ANDROID_ALARM_CHANNEL_ID = 'baby_feeding_alarm_v3';
       let nativeListenersInitialized = false;
 
       function getNativePlatform() {
@@ -2002,7 +2019,10 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         try {
           const pending = await LN.getPending();
           if (pending && Array.isArray(pending.notifications) && pending.notifications.length > 0) {
-            await LN.cancel({ notifications: pending.notifications.map(n => ({ id: n.id })) });
+            const toCancel = pending.notifications.filter(n => n.id < 50000 || n.id >= 90000);
+            if (toCancel.length > 0) {
+              await LN.cancel({ notifications: toCancel.map(n => ({ id: n.id })) });
+            }
           }
           if (notificationsToSchedule.length > 0) {
             const ok = await scheduleNativeNotificationsSafe(LN, notificationsToSchedule);
@@ -2029,12 +2049,13 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         try {
           if (typeof LN.deleteChannel === 'function') {
             try { await LN.deleteChannel({ id: 'baby_feeding_alarm' }); } catch (e) {}
+            try { await LN.deleteChannel({ id: 'baby_feeding_alarm_v2' }); } catch (e) {}
           }
           await LN.createChannel({
             id: ANDROID_ALARM_CHANNEL_ID,
             name: '宝宝喂养与闹钟提醒',
             description: '到点锁屏通知栏弹窗与响铃提醒',
-            importance: 5,
+            importance: 4,
             visibility: 1,
             vibration: true,
             lights: true,
@@ -2118,7 +2139,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         return false;
       }
 
-      async function dispatchSystemNotification(title, body, tag = 'tuantuan-feed-reminder') {
+      async function dispatchSystemNotification(title, body, tag = 'tuantuan-feed-reminder', delayMs = 3000) {
         const LN = getNativeLocalNotificationsPlugin();
         if (LN) {
           try {
@@ -2135,7 +2156,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
               id: nid,
               title,
               body,
-              schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+              schedule: { at: new Date(Date.now() + (Number(delayMs) || 3000)), allowWhileIdle: true },
               threadIdentifier: `tuantuan-live-${nid}`
             })]);
             return ok ? { ok: true, mode: 'native' } : { ok: false, mode: 'native', reason: 'schedule_failed' };
@@ -2168,13 +2189,33 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         dispatchSystemNotification(title, notifBody || sub, tag);
       }
 
-      function triggerSystemAlarmForTarget(summaryTitle, descText, targetTs, uidPrefix, modeOverride) {
+      async function triggerSystemAlarmForTarget(summaryTitle, descText, targetTs, uidPrefix, modeOverride) {
         const mode = modeOverride || state.settings.autoSystemAlarmMode || 'off';
-        if (mode !== 'ios_shortcut') {
-          syncNativeLocalNotifications(true);
+        syncNativeLocalNotifications(true);
+        if (mode === 'off') return;
+
+        const hhmm = formatHHMM(targetTs);
+        if (getNativePlatform() === 'android') {
+          const SysAlarm = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SystemAlarm;
+          if (SysAlarm && typeof SysAlarm.setAlarm === 'function') {
+            try {
+              const dt = new Date(targetTs);
+              await SysAlarm.setAlarm({
+                hour: dt.getHours(),
+                minute: dt.getMinutes(),
+                message: summaryTitle || '宝宝喂奶闹钟',
+                skipUi: true
+              });
+              showToast(`已同步到安卓系统闹钟 ${hhmm}`, '⏰');
+            } catch (e) {
+              showToast('同步系统闹钟失败，请检查手机时钟应用权限', '⚠️');
+            }
+          } else {
+            showToast('请使用最新打包的安卓 APK 以支持直接写入系统闹钟', 'ℹ️');
+          }
           return;
         }
-        const hhmm = formatHHMM(targetTs);
+
         const name = encodeURIComponent((state.settings.iosShortcutName || '宝宝喂奶闹钟').trim());
         const textParam = encodeURIComponent(hhmm);
         window.location.href = `shortcuts://run-shortcut?name=${name}&input=text&text=${textParam}`;
@@ -2681,6 +2722,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           updatedBy: state.settings.authorRole || 'mom',
           customButtons: state.settings.customButtons || [],
           customButtonsInitialized: Boolean(state.settings.customButtonsInitialized),
+          customRoles: state.settings.customRoles || [],
           buttonReminders: state.settings.buttonReminders || {},
           fixedAlarms: state.settings.fixedAlarms || [],
           reminderEnabled: Boolean(state.settings.reminderEnabled),
@@ -2793,6 +2835,9 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
               state.settings.customButtons = cloudConfig.customButtons;
               state.settings.customButtonsInitialized = true;
             }
+            if (Array.isArray(cloudConfig.customRoles)) {
+              state.settings.customRoles = cloudConfig.customRoles;
+            }
             if (cloudConfig.buttonReminders && typeof cloudConfig.buttonReminders === 'object') {
               state.settings.buttonReminders = { ...state.settings.buttonReminders, ...cloudConfig.buttonReminders };
             }
@@ -2883,6 +2928,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           dateStr,
           timestamp: ts,
           authorRole: state.settings.authorRole,
+          authorRoleLabel: `${getRoleMeta(state.settings.authorRole).icon} ${getRoleMeta(state.settings.authorRole).name}`,
           _synced: false,
           ...payload
         };
@@ -3121,7 +3167,8 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           const typeStr = last.type === 'breast'
             ? `母乳 ${(last.leftMinutes || 0) + (last.rightMinutes || 0)}分`
             : `奶粉 ${last.amountMl}ml`;
-          const whoStr = last.authorRole === 'dad' ? '👨爸爸' : '👩妈妈';
+          const _rm = getRoleMeta(last.authorRole, last);
+          const whoStr = `${_rm.icon}${_rm.name}`;
           detailEl.textContent = `${formatHHMM(last.timestamp)} · ${typeStr} (${whoStr})`;
         }
 
@@ -3168,9 +3215,11 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
             ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 tabular-nums">距上次 ${formatDurationHuman(rec.timestamp - prevSame.timestamp)}</span>`
             : '';
 
-          const whoTag = rec.authorRole === 'dad'
-            ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/12 text-ios-blue font-semibold">👨 爸爸</span>`
-            : `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-pink-500/12 text-ios-pink font-semibold">👩 妈妈</span>`;
+          const roleMeta = getRoleMeta(rec.authorRole, rec);
+          const roleTagCls = roleMeta.id === 'dad'
+            ? 'bg-blue-500/12 text-ios-blue'
+            : (roleMeta.id === 'mom' ? 'bg-pink-500/12 text-ios-pink' : 'bg-purple-500/12 text-ios-purple');
+          const whoTag = `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${roleTagCls} font-semibold">${escapeHtml(roleMeta.icon)} ${escapeHtml(roleMeta.name)}</span>`;
 
           let icon = '🍼', title = '', desc = '', badgeStyle = 'bg-orange-500/15 text-ios-orange';
           if (rec.type === 'breast') {
@@ -4389,20 +4438,47 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         });
       }
 
-      function applyRoleAndBabyUI() {
-        const isMom = state.settings.authorRole === 'mom';
-        document.getElementById('header-role-icon').textContent = isMom ? '👩' : '👨';
-        document.getElementById('header-role-text').textContent = isMom ? '妈妈' : '爸爸';
+      const BUILTIN_ROLES = [
+        { id: 'mom', name: '妈妈', icon: '👩', builtin: true },
+        { id: 'dad', name: '爸爸', icon: '👨', builtin: true }
+      ];
 
-        const momBtn = document.getElementById('set-role-mom');
-        const dadBtn = document.getElementById('set-role-dad');
-        if (momBtn && dadBtn) {
-          momBtn.className = isMom
-            ? 'ios-btn py-2 rounded-xl text-xs font-bold bg-ios-pink text-white'
-            : 'ios-btn py-2 rounded-xl text-xs font-semibold bg-[#F2F2F7] dark:bg-[#2C2C2E]';
-          dadBtn.className = !isMom
-            ? 'ios-btn py-2 rounded-xl text-xs font-bold bg-ios-blue text-white'
-            : 'ios-btn py-2 rounded-xl text-xs font-semibold bg-[#F2F2F7] dark:bg-[#2C2C2E]';
+      function getRoleList() {
+        const custom = Array.isArray(state.settings.customRoles) ? state.settings.customRoles : [];
+        return [...BUILTIN_ROLES, ...custom];
+      }
+
+      function getRoleMeta(roleId, rec) {
+        const list = getRoleList();
+        const found = list.find(r => r.id === roleId || r.name === roleId);
+        if (found) return found;
+        if (rec && rec.authorRoleLabel) {
+          const parts = String(rec.authorRoleLabel).trim().split(/\s+/);
+          if (parts.length >= 2) return { id: roleId || 'custom', icon: parts[0], name: parts.slice(1).join(' ') };
+          return { id: roleId || 'custom', icon: '👤', name: rec.authorRoleLabel };
+        }
+        return BUILTIN_ROLES[0];
+      }
+
+      function applyRoleAndBabyUI() {
+        const currentRole = getRoleMeta(state.settings.authorRole);
+        document.getElementById('header-role-icon').textContent = currentRole.icon;
+        document.getElementById('header-role-text').textContent = currentRole.name;
+
+        const roleListEl = document.getElementById('settings-role-list');
+        if (roleListEl) {
+          const roles = getRoleList();
+          roleListEl.innerHTML = roles.map(r => {
+            const active = currentRole.id === r.id;
+            const activeCls = r.id === 'dad'
+              ? 'bg-ios-blue text-white font-bold'
+              : (r.id === 'mom' ? 'bg-ios-pink text-white font-bold' : 'bg-ios-purple text-white font-bold');
+            const cls = active ? activeCls : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-zinc-700 dark:text-zinc-200 font-semibold';
+            const delSpan = !r.builtin
+              ? `<span data-del-role="${escapeHtml(r.id)}" title="删除身份" class="ml-1 opacity-75 hover:opacity-100">✕</span>`
+              : '';
+            return `<button type="button" data-select-role="${escapeHtml(r.id)}" class="ios-btn px-2.5 py-1.5 rounded-xl text-xs inline-flex items-center gap-1 ${cls}">${escapeHtml(r.icon)} ${escapeHtml(r.name)}${delSpan}</button>`;
+          }).join('');
         }
 
         // 宝宝月龄与性别 UI 同步
@@ -4494,6 +4570,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           familyCode: state.settings.familyCode,
           babyBirthday: state.settings.babyBirthday,
           babyGender: state.settings.babyGender,
+          customRoles: state.settings.customRoles,
           customButtons: state.settings.customButtons,
           buttonReminders: state.settings.buttonReminders,
           fixedAlarms: state.settings.fixedAlarms,
@@ -4510,10 +4587,13 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
 
         // 2. 顶部身份切换胶囊 & 同步状态胶囊 & 主题切换
         document.getElementById('role-toggle-btn').addEventListener('click', () => {
-          state.settings.authorRole = state.settings.authorRole === 'mom' ? 'dad' : 'mom';
+          const roles = getRoleList();
+          const curIdx = roles.findIndex(r => r.id === state.settings.authorRole);
+          const nextRole = roles[(curIdx + 1) % roles.length] || roles[0];
+          state.settings.authorRole = nextRole.id;
           saveLocalState();
           applyRoleAndBabyUI();
-          showToast(state.settings.authorRole === 'mom' ? '已切换操作人：👩 妈妈' : '已切换操作人：👨 爸爸', state.settings.authorRole === 'mom' ? '👩' : '👨');
+          showToast(`已切换操作人：${nextRole.icon} ${nextRole.name}`, nextRole.icon);
         });
 
         document.getElementById('header-sync-pill').addEventListener('click', () => {
@@ -4694,11 +4774,33 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           });
         });
 
+        const notifPermEl = document.getElementById('notif-perm-status');
+        if (notifPermEl) {
+          notifPermEl.style.cursor = 'pointer';
+          notifPermEl.addEventListener('click', async () => {
+            const LN = getNativeLocalNotificationsPlugin();
+            if (LN && getNativePlatform() === 'android') {
+              const granted = await requestNotificationPermissionIfNeeded();
+              if (granted && typeof LN.checkExactNotificationSetting === 'function' && typeof LN.changeExactNotificationSetting === 'function') {
+                try {
+                  const exact = await LN.checkExactNotificationSetting();
+                  if (exact && exact.exact_alarm !== 'granted') {
+                    await LN.changeExactNotificationSetting();
+                  }
+                } catch (e) {}
+              }
+              updateNotificationPermissionUI();
+            } else {
+              await requestNotificationPermissionIfNeeded();
+            }
+          });
+        }
+
         document.getElementById('btn-test-notification').addEventListener('click', async () => {
           const granted = await requestNotificationPermissionIfNeeded();
-          const res = await dispatchSystemNotification('🍼 宝宝喂养通知测试成功', '到点后将通过此方式向您的系统通知中心发送喂奶提醒！');
+          const res = await dispatchSystemNotification('🍼 宝宝喂养通知测试成功', '到点后将通过此方式向您的系统通知中心发送喂奶提醒！', 'tuantuan-feed-test', 5000);
           if (res && res.ok && res.mode === 'native') {
-            showToast('已预约 3 秒后推送，请锁屏或退回桌面查看通知中心 🔔', '🔔');
+            showToast('已预约 5 秒后推送，请立即按电源键锁屏等待通知 🔔', '🔔');
           } else if (res && res.ok && res.mode === 'web') {
             showToast('已发送测试通知到系统通知中心 🔔', '🔔');
           } else if (!granted || (res && res.reason === 'denied')) {
@@ -4742,7 +4844,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           });
           const scBox = document.getElementById('ios-shortcut-config-box');
           const scInput = document.getElementById('input-ios-shortcut-name');
-          if (scBox) scBox.classList.toggle('hidden', sysMode !== 'ios_shortcut');
+          if (scBox) scBox.classList.toggle('hidden', sysMode !== 'ios_shortcut' || getNativePlatform() === 'android');
           if (scInput) scInput.value = state.settings.iosShortcutName || '宝宝喂奶闹钟';
           renderFixedAlarmsList();
           const autoOnLogBtn = document.getElementById('btn-toggle-auto-set-on-log');
@@ -4770,7 +4872,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
 
         document.getElementById('btn-test-alarm-ring').addEventListener('click', async () => {
           const granted = await requestNotificationPermissionIfNeeded();
-          const res = await dispatchSystemNotification('⏰ 宝宝闹钟响铃测试', '闹钟响铃与锁屏通知栏推送已就绪！', 'babyfeeding-test-alarm');
+          const res = await dispatchSystemNotification('⏰ 宝宝闹钟响铃测试', '闹钟响铃与锁屏通知栏推送已就绪！', 'babyfeeding-test-alarm', 5000);
           if (res && res.ok && res.mode === 'native') {
             showToast('已预约 3 秒后推送，请锁屏或退回桌面查看通知栏 🔔', '🔔');
           } else if (res && res.ok && res.mode === 'web') {
@@ -5420,17 +5522,49 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           showToast('已切换为女宝 WHO 标准曲线', '👧');
         });
 
-        document.getElementById('set-role-mom').addEventListener('click', () => {
-          state.settings.authorRole = 'mom';
-          saveLocalState();
-          applyRoleAndBabyUI();
-          showToast('当前身份设为：👩 妈妈', '👩');
+        document.getElementById('settings-role-list').addEventListener('click', (e) => {
+          const delEl = e.target.closest('[data-del-role]');
+          if (delEl) {
+            e.stopPropagation();
+            const delId = delEl.getAttribute('data-del-role');
+            state.settings.customRoles = (state.settings.customRoles || []).filter(r => r.id !== delId);
+            if (state.settings.authorRole === delId) state.settings.authorRole = 'mom';
+            markFamilyConfigDirtyAndSync();
+            applyRoleAndBabyUI();
+            showToast('已删除自定义身份', '🗑️');
+            return;
+          }
+          const selBtn = e.target.closest('[data-select-role]');
+          if (selBtn) {
+            const roleId = selBtn.getAttribute('data-select-role');
+            const meta = getRoleMeta(roleId);
+            state.settings.authorRole = meta.id;
+            saveLocalState();
+            applyRoleAndBabyUI();
+            showToast(`当前身份设为：${meta.icon} ${meta.name}`, meta.icon);
+          }
         });
-        document.getElementById('set-role-dad').addEventListener('click', () => {
-          state.settings.authorRole = 'dad';
-          saveLocalState();
+
+        document.getElementById('btn-add-custom-role').addEventListener('click', () => {
+          const icon = document.getElementById('custom-role-icon-select').value || '👤';
+          const nameInput = document.getElementById('custom-role-name-input');
+          const name = nameInput.value.trim();
+          if (!name) {
+            showToast('请输入自定义身份名称', '⚠️');
+            return;
+          }
+          if (!Array.isArray(state.settings.customRoles)) state.settings.customRoles = [];
+          if (getRoleList().some(r => r.name === name)) {
+            showToast('该身份名称已存在', '⚠️');
+            return;
+          }
+          const newRole = { id: 'role_' + Date.now(), name, icon };
+          state.settings.customRoles.push(newRole);
+          state.settings.authorRole = newRole.id;
+          nameInput.value = '';
+          markFamilyConfigDirtyAndSync();
           applyRoleAndBabyUI();
-          showToast('当前身份设为：👨 爸爸', '👨');
+          showToast(`已添加并切换为：${icon} ${name}`, icon);
         });
 
         document.getElementById('btn-random-family-code').addEventListener('click', () => {
