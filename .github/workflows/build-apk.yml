@@ -45,8 +45,8 @@ jobs:
           sxml = res / "values/strings.xml"
           if sxml.exists():
               t = sxml.read_text(encoding="utf-8")
-              t = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">宝宝喂养记录</string>', t)
-              t = re.sub(r'<string name="title_activity_main">.*?</string>', '<string name="title_activity_main">宝宝喂养记录</string>', t)
+              t = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">Feedly Baby</string>', t)
+              t = re.sub(r'<string name="title_activity_main">.*?</string>', '<string name="title_activity_main">Feedly Baby</string>', t)
               sxml.write_text(t, encoding="utf-8")
 
           try:
@@ -175,10 +175,10 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Prepare APK artifact
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk BabyFeeding-Android.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk FeedlyBaby-Android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BabyFeeding-Android-apk
-          path: BabyFeeding-Android.apk
+          name: FeedlyBaby-Android-apk
+          path: FeedlyBaby-Android.apk
