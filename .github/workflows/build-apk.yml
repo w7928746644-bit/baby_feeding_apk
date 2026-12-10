@@ -81,7 +81,11 @@ jobs:
               perms = ["POST_NOTIFICATIONS","SCHEDULE_EXACT_ALARM","USE_EXACT_ALARM","RECEIVE_BOOT_COMPLETED","WAKE_LOCK","VIBRATE"]
               inj = "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if f"android.permission.{p}" not in mt)
               if inj:
-                  mf.write_text(mt.replace("<application", inj + "    <application", 1), encoding="utf-8")
+                  mt = mt.replace("<application", inj + "    <application", 1)
+              if 'android:resizeableActivity=' not in mt:
+                  mt = mt.replace("<application", '<application android:resizeableActivity="true"', 1)
+              mt = re.sub(r'android:configChanges="([^"]*)"', lambda m: 'android:configChanges="' + "|".join(dict.fromkeys(m.group(1).split("|") + ["orientation","screenSize","smallestScreenSize","screenLayout","density"])) + '"', mt)
+              mf.write_text(mt, encoding="utf-8")
           PYEOF
 
       - name: Build Android APK
