@@ -34,7 +34,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Set Android Icon, Name & Manifest
+      - name: Set Android Icon, Name, Manifest & SystemAlarm Plugin
         run: |
           python3 -m pip install --break-system-packages --quiet pillow || true
           python3 - << 'PYEOF'
@@ -78,14 +78,93 @@ jobs:
           mf = Path("android/app/src/main/AndroidManifest.xml")
           if mf.exists():
               mt = mf.read_text(encoding="utf-8")
-              perms = ["POST_NOTIFICATIONS","SCHEDULE_EXACT_ALARM","USE_EXACT_ALARM","RECEIVE_BOOT_COMPLETED","WAKE_LOCK","VIBRATE"]
-              inj = "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if f"android.permission.{p}" not in mt)
+              perms = [
+                  "android.permission.POST_NOTIFICATIONS",
+                  "android.permission.SCHEDULE_EXACT_ALARM",
+                  "android.permission.USE_EXACT_ALARM",
+                  "android.permission.RECEIVE_BOOT_COMPLETED",
+                  "android.permission.WAKE_LOCK",
+                  "android.permission.VIBRATE",
+                  "com.android.alarm.permission.SET_ALARM"
+              ]
+              inj = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in mt)
               if inj:
                   mt = mt.replace("<application", inj + "    <application", 1)
               if 'android:resizeableActivity=' not in mt:
                   mt = mt.replace("<application", '<application android:resizeableActivity="true"', 1)
               mt = re.sub(r'android:configChanges="([^"]*)"', lambda m: 'android:configChanges="' + "|".join(dict.fromkeys(m.group(1).split("|") + ["orientation","screenSize","smallestScreenSize","screenLayout","density"])) + '"', mt)
               mf.write_text(mt, encoding="utf-8")
+
+          # Inject native SystemAlarmPlugin for Android Clock alarm sync
+          for ma in Path("android/app/src/main/java").rglob("MainActivity.java"):
+              ma_txt = ma.read_text(encoding="utf-8")
+              pkg_m = re.search(r'package\s+([\w.]+);', ma_txt)
+              pkg = pkg_m.group(1) if pkg_m else "com.tuantuan.feeding"
+              plugin_java = f'''package {pkg};
+
+          import android.content.Intent;
+          import android.provider.AlarmClock;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "SystemAlarm")
+          public class SystemAlarmPlugin extends Plugin {{
+              @PluginMethod
+              public void setAlarm(PluginCall call) {{
+                  int hour = call.getInt("hour", 8);
+                  int minute = call.getInt("minute", 0);
+                  String message = call.getString("message", "宝宝喂奶闹钟");
+                  boolean skipUi = call.getBoolean("skipUi", true);
+                  try {{
+                      Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM)
+                          .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                          .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                          .putExtra(AlarmClock.EXTRA_MESSAGE, message)
+                          .putExtra(AlarmClock.EXTRA_SKIP_UI, skipUi)
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(intent);
+                      JSObject ret = new JSObject();
+                      ret.put("ok", true);
+                      call.resolve(ret);
+                  }} catch (Exception e) {{
+                      try {{
+                          Intent intent2 = new Intent(AlarmClock.ACTION_SET_ALARM)
+                              .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                              .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                              .putExtra(AlarmClock.EXTRA_MESSAGE, message)
+                              .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          getContext().startActivity(intent2);
+                          JSObject ret = new JSObject();
+                          ret.put("ok", true);
+                          call.resolve(ret);
+                      }} catch (Exception e2) {{
+                          call.reject("Set alarm failed: " + e2.getMessage());
+                      }}
+                  }}
+              }}
+          }}
+          '''
+              (ma.parent / "SystemAlarmPlugin.java").write_text(plugin_java, encoding="utf-8")
+              if "SystemAlarmPlugin.class" not in ma_txt:
+                  if "onCreate" in ma_txt:
+                      ma_txt = ma_txt.replace("super.onCreate(savedInstanceState);", "registerPlugin(SystemAlarmPlugin.class);\n        super.onCreate(savedInstanceState);", 1)
+                  else:
+                      ma_txt = re.sub(
+                          r'public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}',
+                          "import android.os.Bundle;\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SystemAlarmPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}",
+                          ma_txt
+                      )
+                  if "SystemAlarmPlugin.class" not in ma_txt:
+                      ma_txt = ma_txt.replace(
+                          "public class MainActivity extends BridgeActivity {",
+                          "import android.os.Bundle;\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SystemAlarmPlugin.class);\n        super.onCreate(savedInstanceState);\n    }",
+                          1
+                      )
+                  ma.write_text(ma_txt, encoding="utf-8")
           PYEOF
 
       - name: Build Android APK
