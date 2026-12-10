@@ -30,6 +30,7 @@
 ├── assets/
 │   └── icon-only.png            # 1024×1024 App 桌面图标
 ├── .github/workflows/
+│   ├── build-ipa.yml            # GitHub Actions 自动打包 iOS (.ipa)
 │   └── build-apk.yml            # GitHub Actions 自动打包 Android (.apk)
 ├── capacitor.config.json        # Capacitor 跨平台配置
 ├── package.json                 # 依赖与构建脚本
