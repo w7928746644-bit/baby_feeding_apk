@@ -161,6 +161,38 @@
         font-size: 21px;
       }
     }
+    /* 安卓横屏模式自适应（安全区左右避让挖孔屏、紧凑顶栏/底栏、弹窗可滚动） */
+    @media (orientation: landscape) {
+      html.native-app header {
+        padding-left: max(16px, env(safe-area-inset-left));
+        padding-right: max(16px, env(safe-area-inset-right));
+      }
+      html.native-app #main-scroll {
+        padding-left: max(16px, env(safe-area-inset-left));
+        padding-right: max(16px, env(safe-area-inset-right));
+      }
+      html.native-app nav {
+        padding-left: max(16px, env(safe-area-inset-left));
+        padding-right: max(16px, env(safe-area-inset-right));
+      }
+    }
+    @media (orientation: landscape) and (max-height: 540px) {
+      html.native-app header {
+        padding-top: max(6px, env(safe-area-inset-top));
+        padding-bottom: 6px;
+      }
+      html.native-app header h1 {
+        font-size: 18px;
+      }
+      html.native-app nav {
+        padding-top: 4px;
+        padding-bottom: max(4px, env(safe-area-inset-bottom));
+      }
+      html.native-app nav .tab-btn {
+        padding-top: 2px;
+        padding-bottom: 2px;
+      }
+    }
   </style>
   <script>
     (function () {
@@ -1066,6 +1098,20 @@
         <div class="grid grid-cols-2 gap-2">
           <button type="button" data-close="modal-delete-confirm" class="modal-close-btn ios-btn py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold">取消</button>
           <button id="btn-confirm-delete-single" type="button" class="ios-btn py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold">确认删除</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5.5 切换家庭操作身份二次确认弹窗 -->
+    <div id="modal-confirm-role-switch" class="hidden fixed inset-0 z-50 bg-black/45 ios-blur flex items-center justify-center p-4">
+      <div class="bg-white dark:bg-[#1C1C1E] w-full max-w-[330px] max-h-[90dvh] overflow-y-auto rounded-3xl p-5 text-center space-y-3.5 shadow-2xl">
+        <div id="confirm-role-icon" class="text-3xl">👩</div>
+        <h3 class="text-base font-bold">确认切换操作身份</h3>
+        <p id="confirm-role-desc" class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">切换后所有喂养记录与自定义按钮仍完全互通</p>
+        <div id="confirm-role-picker" class="flex flex-wrap justify-center gap-1.5 pt-0.5"></div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" data-close="modal-confirm-role-switch" class="modal-close-btn ios-btn py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold">取消</button>
+          <button id="btn-confirm-role-switch" type="button" class="ios-btn py-2.5 rounded-xl bg-ios-blue text-white text-xs font-bold">确认切换</button>
         </div>
       </div>
     </div>
@@ -2883,6 +2929,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           saveLocalState();
           if (hasNewFromCloud || configUpdatedFromCloud) {
             renderAll();
+            if (typeof renderCustomButtonsManageList === 'function') renderCustomButtonsManageList();
             syncNativeLocalNotifications(true);
             if (!isManual) {
               showToast(configUpdatedFromCloud ? '已同步家庭按钮与闹钟配置 👨‍👩‍👧' : '已同步家庭新记录 👨‍👩‍👧', '☁️');
@@ -4574,6 +4621,8 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           customButtons: state.settings.customButtons,
           buttonReminders: state.settings.buttonReminders,
           fixedAlarms: state.settings.fixedAlarms,
+          reminderEnabled: Boolean(state.settings.reminderEnabled),
+          reminderIntervalMin: Number(state.settings.reminderIntervalMin || 180),
           records: cleanRecords
         }, null, 2);
       }
@@ -4586,14 +4635,62 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         });
 
         // 2. 顶部身份切换胶囊 & 同步状态胶囊 & 主题切换
+        let pendingSwitchRoleId = null;
+        const renderConfirmRoleModalState = (targetId) => {
+          pendingSwitchRoleId = targetId;
+          const curMeta = getRoleMeta(state.settings.authorRole);
+          const targetMeta = getRoleMeta(targetId);
+          document.getElementById('confirm-role-icon').textContent = targetMeta.icon;
+          document.getElementById('confirm-role-desc').textContent =
+            targetMeta.id === curMeta.id
+              ? `当前已是「${curMeta.icon} ${curMeta.name}」，可选择要切换的其他家庭身份`
+              : `确定将操作身份从「${curMeta.icon} ${curMeta.name}」切换为「${targetMeta.icon} ${targetMeta.name}」吗？（所有记录与自定义按钮完全互通）`;
+          const picker = document.getElementById('confirm-role-picker');
+          if (picker) {
+            picker.innerHTML = getRoleList().map(r => {
+              const sel = r.id === targetMeta.id;
+              const cls = sel
+                ? 'bg-ios-blue text-white font-bold'
+                : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-zinc-700 dark:text-zinc-200 font-semibold';
+              return `<button type="button" data-pick-role="${escapeHtml(r.id)}" class="ios-btn px-2.5 py-1.5 rounded-xl text-xs ${cls}">${escapeHtml(r.icon)} ${escapeHtml(r.name)}</button>`;
+            }).join('');
+          }
+          const confirmBtn = document.getElementById('btn-confirm-role-switch');
+          if (confirmBtn) {
+            const same = targetMeta.id === curMeta.id;
+            confirmBtn.disabled = same;
+            confirmBtn.className = same
+              ? 'ios-btn py-2.5 rounded-xl bg-zinc-200 dark:bg-zinc-700 text-zinc-400 text-xs font-bold'
+              : 'ios-btn py-2.5 rounded-xl bg-ios-blue text-white text-xs font-bold';
+          }
+        };
+
+        const openRoleSwitchConfirm = (targetId) => {
+          renderConfirmRoleModalState(targetId);
+          document.getElementById('modal-confirm-role-switch').classList.remove('hidden');
+        };
+
+        document.getElementById('confirm-role-picker').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-pick-role]');
+          if (!btn) return;
+          renderConfirmRoleModalState(btn.getAttribute('data-pick-role'));
+        });
+
+        document.getElementById('btn-confirm-role-switch').addEventListener('click', () => {
+          if (!pendingSwitchRoleId || pendingSwitchRoleId === state.settings.authorRole) return;
+          const meta = getRoleMeta(pendingSwitchRoleId);
+          state.settings.authorRole = meta.id;
+          saveLocalState();
+          applyRoleAndBabyUI();
+          document.getElementById('modal-confirm-role-switch').classList.add('hidden');
+          showToast(`已切换操作人：${meta.icon} ${meta.name}`, meta.icon);
+        });
+
         document.getElementById('role-toggle-btn').addEventListener('click', () => {
           const roles = getRoleList();
           const curIdx = roles.findIndex(r => r.id === state.settings.authorRole);
           const nextRole = roles[(curIdx + 1) % roles.length] || roles[0];
-          state.settings.authorRole = nextRole.id;
-          saveLocalState();
-          applyRoleAndBabyUI();
-          showToast(`已切换操作人：${nextRole.icon} ${nextRole.name}`, nextRole.icon);
+          openRoleSwitchConfirm(nextRole.id);
         });
 
         document.getElementById('header-sync-pill').addEventListener('click', () => {
@@ -5537,11 +5634,12 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           const selBtn = e.target.closest('[data-select-role]');
           if (selBtn) {
             const roleId = selBtn.getAttribute('data-select-role');
-            const meta = getRoleMeta(roleId);
-            state.settings.authorRole = meta.id;
-            saveLocalState();
-            applyRoleAndBabyUI();
-            showToast(`当前身份设为：${meta.icon} ${meta.name}`, meta.icon);
+            if (roleId === state.settings.authorRole) {
+              const meta = getRoleMeta(roleId);
+              showToast(`当前已是：${meta.icon} ${meta.name}`, meta.icon);
+              return;
+            }
+            openRoleSwitchConfirm(roleId);
           }
         });
 
@@ -5580,6 +5678,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
             return;
           }
           state.settings.familyCode = newCode;
+          state.settings.configUpdatedAt = 0;
           state.records.forEach(r => { r._synced = false; });
           saveLocalState();
           applyRoleAndBabyUI();
@@ -5668,12 +5767,30 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         });
 
         // 12. 数据备份与智能合并恢复
-        document.getElementById('btn-export-json').addEventListener('click', () => {
-          const blob = new Blob([buildBackupJson()], { type: 'application/json' });
+        document.getElementById('btn-export-json').addEventListener('click', async () => {
+          const jsonStr = buildBackupJson();
+          const fileName = `宝宝喂养备份_${getTodayStr()}.json`;
+          if (getNativePlatform() !== 'web') {
+            if (navigator.share) {
+              try {
+                const file = new File([jsonStr], fileName, { type: 'application/json' });
+                if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                  await navigator.share({ title: fileName, files: [file] });
+                  showToast('已调起系统分享保存备份文件 📤');
+                  return;
+                }
+              } catch (e) {
+                if (e && e.name === 'AbortError') return;
+              }
+            }
+            copyTextToClipboard(jsonStr, '已复制完整 JSON 备份到剪贴板（可直接粘贴保存）📋');
+            return;
+          }
+          const blob = new Blob([jsonStr], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `宝宝喂养备份_${getTodayStr()}.json`;
+          a.download = fileName;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -5699,6 +5816,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
             showToast('已读取备份文件内容', '📂');
           };
           reader.readAsText(file);
+          e.target.value = '';
         });
 
         const handleImport = (mode) => {
@@ -5712,36 +5830,92 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
             const incoming = Array.isArray(parsed) ? parsed : parsed.records;
             if (!Array.isArray(incoming)) throw new Error('无效格式');
 
+            let cfgChanged = false;
             if (parsed.babyBirthday) state.settings.babyBirthday = parsed.babyBirthday;
             if (parsed.babyGender) state.settings.babyGender = parsed.babyGender;
+            if (typeof parsed.reminderEnabled === 'boolean') {
+              state.settings.reminderEnabled = parsed.reminderEnabled;
+              cfgChanged = true;
+            }
+            if (parsed.reminderIntervalMin) {
+              state.settings.reminderIntervalMin = Number(parsed.reminderIntervalMin);
+              cfgChanged = true;
+            }
+            if (Array.isArray(parsed.customRoles)) {
+              if (mode === 'replace') {
+                state.settings.customRoles = parsed.customRoles;
+              } else {
+                const existRoles = state.settings.customRoles || [];
+                const seenIds = new Set(existRoles.map(r => r.id));
+                const seenNames = new Set(existRoles.map(r => r.name));
+                parsed.customRoles.forEach(r => {
+                  if (r && r.name && !seenIds.has(r.id) && !seenNames.has(r.name)) {
+                    existRoles.push(r);
+                  }
+                });
+                state.settings.customRoles = existRoles;
+              }
+              cfgChanged = true;
+            }
             if (Array.isArray(parsed.customButtons)) {
-              state.settings.customButtons = parsed.customButtons;
+              if (mode === 'replace') {
+                state.settings.customButtons = parsed.customButtons;
+              } else {
+                const existBtns = state.settings.customButtons || [];
+                const seenBtnIds = new Set(existBtns.map(b => b.id));
+                parsed.customButtons.forEach(b => {
+                  if (b && b.id && !seenBtnIds.has(b.id)) existBtns.push(b);
+                });
+                state.settings.customButtons = existBtns;
+              }
               state.settings.customButtonsInitialized = true;
+              cfgChanged = true;
             }
             if (Array.isArray(parsed.fixedAlarms)) {
-              state.settings.fixedAlarms = parsed.fixedAlarms;
+              if (mode === 'replace') {
+                state.settings.fixedAlarms = parsed.fixedAlarms;
+              } else {
+                const existAlarms = state.settings.fixedAlarms || [];
+                const seenAlarmIds = new Set(existAlarms.map(a => a.id));
+                parsed.fixedAlarms.forEach(a => {
+                  if (a && a.id && !seenAlarmIds.has(a.id)) existAlarms.push(a);
+                });
+                state.settings.fixedAlarms = existAlarms;
+              }
+              cfgChanged = true;
             }
             if (parsed.buttonReminders && typeof parsed.buttonReminders === 'object') {
               state.settings.buttonReminders = { ...state.settings.buttonReminders, ...parsed.buttonReminders };
+              cfgChanged = true;
             }
 
             if (mode === 'replace') {
-              state.records = incoming.map(item => ({ ...item, _synced: false }));
-              saveLocalState();
+              state.records = incoming.filter(Boolean).map(item => ({
+                ...item,
+                id: item.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6)),
+                _synced: false
+              }));
+              if (cfgChanged) markFamilyConfigDirtyAndSync();
+              else saveLocalState();
               renderAll();
               syncWithFamilyCloud(false);
               document.getElementById('modal-import').classList.add('hidden');
-              showToast(`已恢复 ${incoming.length} 条记录`, '✅');
+              showToast(`已恢复 ${state.records.length} 条记录`, '✅');
             } else {
               const existIds = new Set(state.records.map(r => r.id));
               let added = 0;
               incoming.forEach(item => {
-                if (item && item.id && !existIds.has(item.id)) {
-                  state.records.push({ ...item, _synced: false });
-                  added++;
+                if (item && item.type) {
+                  const rid = item.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6));
+                  if (!existIds.has(rid)) {
+                    existIds.add(rid);
+                    state.records.push({ ...item, id: rid, _synced: false });
+                    added++;
+                  }
                 }
               });
-              saveLocalState();
+              if (cfgChanged) markFamilyConfigDirtyAndSync();
+              else saveLocalState();
               renderAll();
               syncWithFamilyCloud(false);
               document.getElementById('modal-import').classList.add('hidden');
