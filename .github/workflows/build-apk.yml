@@ -93,6 +93,7 @@ jobs:
               if 'android:resizeableActivity=' not in mt:
                   mt = mt.replace("<application", '<application android:resizeableActivity="true"', 1)
               mt = re.sub(r'android:configChanges="([^"]*)"', lambda m: 'android:configChanges="' + "|".join(dict.fromkeys(m.group(1).split("|") + ["orientation","screenSize","smallestScreenSize","screenLayout","density"])) + '"', mt)
+              mt = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="unspecified"', mt)
               mf.write_text(mt, encoding="utf-8")
 
           # Inject native SystemAlarmPlugin for Android Clock alarm sync
