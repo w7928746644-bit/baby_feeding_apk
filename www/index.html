@@ -113,13 +113,66 @@
     .safe-bottom {
       padding-bottom: max(8px, env(safe-area-inset-bottom));
     }
-    /* 桌面端居中 iPhone 模拟边框 */
+    /* 桌面端居中 iPhone 模拟边框（仅非原生 App 桌面浏览器生效，避免安卓折叠屏展开后变成小框） */
     @media (min-width: 640px) {
-      .phone-frame {
+      html:not(.native-app) .phone-frame {
         box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.38), 0 0 0 11px #1c1c1e, 0 0 0 13px #38383d;
       }
     }
+    /* 安卓原生 APK / 折叠屏全屏自适应 */
+    html.native-app body {
+      padding: 0 !important;
+      background-color: #F2F2F7 !important;
+    }
+    html.native-app.dark body {
+      background-color: #000000 !important;
+    }
+    html.native-app #app-shell {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      height: 100dvh !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    html.native-app #desktop-island-bar {
+      display: none !important;
+    }
+    html.native-app .island-top-offset {
+      top: calc(max(10px, env(safe-area-inset-top)) + 2px) !important;
+    }
+    @media (min-width: 600px) {
+      html.native-app #main-scroll > section,
+      html.native-app header > div,
+      html.native-app nav > div {
+        max-width: 720px;
+        margin-left: auto;
+        margin-right: auto;
+        width: 100%;
+      }
+    }
+    @media (max-width: 360px) {
+      html.native-app header {
+        padding-left: 14px;
+        padding-right: 14px;
+      }
+      html.native-app header h1 {
+        font-size: 21px;
+      }
+    }
   </style>
+  <script>
+    (function () {
+      try {
+        var isCap = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+        var isAndroidUA = /Android/i.test(navigator.userAgent || '');
+        if (isCap || isAndroidUA) {
+          document.documentElement.classList.add('native-app');
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body class="bg-[#F2F2F7] dark:bg-black sm:bg-zinc-200 sm:dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 w-full h-full flex items-center justify-center sm:py-6 transition-colors duration-300">
 
@@ -127,7 +180,7 @@
   <div id="app-shell" class="phone-frame fixed inset-0 sm:relative sm:inset-auto w-full sm:w-[414px] h-[100dvh] sm:h-[852px] sm:rounded-[48px] bg-[#F2F2F7] dark:bg-black overflow-hidden flex flex-col transition-colors duration-300">
 
     <!-- 桌面端灵动岛装饰 -->
-    <div class="hidden sm:flex justify-center pt-2.5 pb-1 bg-[#F2F2F7] dark:bg-black z-30 shrink-0">
+    <div id="desktop-island-bar" class="hidden sm:flex justify-center pt-2.5 pb-1 bg-[#F2F2F7] dark:bg-black z-30 shrink-0">
       <div class="w-28 h-7 bg-black dark:bg-zinc-900 rounded-full flex items-center justify-between px-3 border border-zinc-800/70">
         <span id="island-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
         <span class="w-2.5 h-2.5 rounded-full bg-zinc-800"></span>
@@ -5633,9 +5686,11 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           }
         });
 
-        window.addEventListener('resize', () => {
+        const handleViewportChange = () => {
           if (state.activeTab === 'growth') renderGrowthAndReportView();
-        });
+        };
+        window.addEventListener('resize', handleViewportChange);
+        window.addEventListener('orientationchange', () => setTimeout(handleViewportChange, 150));
       });
     })();
   </script>
