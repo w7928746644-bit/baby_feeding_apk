@@ -34,7 +34,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Set Android Icon, Name, Manifest & SystemAlarm Plugin
+      - name: Set Android Icon, Name, Tablet Support, Manifest & SystemAlarm Plugin
         run: |
           python3 -m pip install --break-system-packages --quiet pillow || true
           python3 - << 'PYEOF'
@@ -88,6 +88,10 @@ jobs:
                   "com.android.alarm.permission.SET_ALARM"
               ]
               inj = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in mt)
+              if '<supports-screens' not in mt:
+                  inj += '    <supports-screens android:smallScreens="true" android:normalScreens="true" android:largeScreens="true" android:xlargeScreens="true" android:anyDensity="true" />\n'
+              if 'android.hardware.telephony' not in mt:
+                  inj += '    <uses-feature android:name="android.hardware.telephony" android:required="false" />\n'
               if inj:
                   mt = mt.replace("<application", inj + "    <application", 1)
               if 'android:resizeableActivity=' not in mt:
