@@ -15,6 +15,11 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_notify",
       "iconColor": "#007AFF"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "resetWhenUpdate": false,
+      "directUpdate": false
     }
   }
 }
