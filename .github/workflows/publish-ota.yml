@@ -1,0 +1,75 @@
+name: Publish OTA Hot Update
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'www/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build bundle.zip & version.json
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, re, zipfile
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          html = Path("www/index.html").read_text(encoding="utf-8")
+          ver_m = re.search(r"const\s+APP_VERSION\s*=\s*'([^']+)'", html)
+          bld_m = re.search(r"const\s+APP_BUILD\s*=\s*'([^']+)'", html)
+          note_m = re.search(r"const\s+APP_VERSION_NOTE\s*=\s*'([^']*)'", html)
+
+          version = ver_m.group(1) if ver_m else "v2.2.2"
+          build = bld_m.group(1) if bld_m else datetime.now(timezone.utc).strftime("%Y%m%d.1")
+          note = note_m.group(1) if note_m else "日常优化与稳定性提升"
+
+          out_dir = Path("ota_dist")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          bundle_path = out_dir / "bundle.zip"
+          www_dir = Path("www")
+
+          with zipfile.ZipFile(bundle_path, "w", zipfile.ZIP_DEFLATED) as zf:
+              for f in sorted(www_dir.rglob("*")):
+                  if f.is_file():
+                      zf.write(f, f.relative_to(www_dir))
+
+          repo = os.environ.get("GITHUB_REPOSITORY", "w7928746644-bit/baby_feeding_apk")
+          bundle_url = f"https://raw.githubusercontent.com/{repo}/ota/bundle.zip?v={build}"
+
+          manifest = {
+              "version": version,
+              "build": build,
+              "note": note,
+              "url": bundle_url,
+              "size": bundle_path.stat().st_size,
+              "publishedAt": datetime.now(timezone.utc).isoformat()
+          }
+          (out_dir / "version.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2),
+              encoding="utf-8"
+          )
+          print("Generated manifest:", manifest)
+          PYEOF
+
+      - name: Publish to orphan ota branch
+        run: |
+          cd ota_dist
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ota
+          git add bundle.zip version.json
+          git commit -m "Publish OTA bundle"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin ota
