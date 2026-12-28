@@ -181,6 +181,7 @@ jobs:
           vg = Path("android/variables.gradle")
           if vg.exists():
               t = vg.read_text(encoding="utf-8")
+              t = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 23', t)
               t = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 35', t)
               t = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 35', t)
               vg.write_text(t, encoding="utf-8")
@@ -197,7 +198,7 @@ jobs:
               t = re.sub(r'gradle-[\d.]+-(?:all|bin)\.zip', 'gradle-8.9-all.zip', t)
               gw.write_text(t, encoding="utf-8")
 
-          print("Upgraded to compileSdk 35, AGP 8.7.2, Gradle 8.9")
+          print("Upgraded to minSdk 23, compileSdk 35, AGP 8.7.2, Gradle 8.9")
           PYEOF
 
       - name: Build Android APK
