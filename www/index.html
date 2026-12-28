@@ -175,6 +175,16 @@
         max-width: 560px;
       }
     }
+    @media (min-width: 1024px) and (min-height: 700px) {
+      html.native-app header > div,
+      html.native-app #main-scroll > section,
+      html.native-app nav > div {
+        max-width: 960px;
+      }
+      html.native-app [id^="modal-"] > div {
+        max-width: 620px;
+      }
+    }
     /* 手机横屏 & 折叠屏半折叠/横屏紧凑适配：释放垂直空间、避让刘海挖孔并防止弹窗溢出 */
     @media (orientation: landscape) and (max-height: 560px) {
       header.safe-top {
@@ -575,11 +585,16 @@
                 <button type="button" data-growth-metric="weight" class="growth-metric-tab ios-btn px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-zinc-700 text-ios-blue shadow-2xs">体重曲线 (kg)</button>
                 <button type="button" data-growth-metric="height" class="growth-metric-tab ios-btn px-3 py-1 rounded-lg text-xs font-semibold text-zinc-500">身高曲线 (cm)</button>
               </div>
-              <span class="text-[10px] text-zinc-400">WHO 0-24月标准</span>
+              <div class="flex items-center gap-1.5">
+                <span id="growth-zoom-badge" class="text-[10px] font-bold text-ios-blue bg-blue-500/10 px-1.5 py-0.5 rounded-md tabular-nums">1.0x</span>
+                <button type="button" id="btn-growth-zoom-reset" class="hidden ios-btn text-[10px] font-bold text-zinc-600 dark:text-zinc-200 bg-zinc-200/80 dark:bg-zinc-700 px-2 py-0.5 rounded-md">重置</button>
+                <span class="text-[10px] text-zinc-400 hidden sm:inline">双指缩放</span>
+              </div>
             </div>
-            <div class="relative w-full h-56 rounded-xl bg-[#F2F2F7]/60 dark:bg-[#2C2C2E]/50 p-1">
-              <canvas id="chart-who-growth" class="w-full h-full"></canvas>
+            <div id="chart-who-growth-wrap" class="relative w-full h-56 sm:h-64 rounded-xl bg-[#F2F2F7]/60 dark:bg-[#2C2C2E]/50 p-1 overflow-hidden touch-none select-none">
+              <canvas id="chart-who-growth" class="w-full h-full block"></canvas>
             </div>
+            <div class="text-center text-[10px] text-zinc-400 mt-1">支持双指放大缩小 · 放大后可拖动查看细节 · 双击重置</div>
             <div class="flex items-center justify-center gap-4 mt-2 text-[10px] text-zinc-500">
               <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-zinc-400"></i> P3 / P97 边界</span>
               <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-emerald-500"></i> P50 WHO中位数</span>
@@ -594,12 +609,12 @@
         <!-- 图表一：近7天每日奶粉奶量与母乳总时长双轴组合图 -->
         <div class="bg-white dark:bg-[#1C1C1E] rounded-2xl p-4 shadow-2xs border border-zinc-200/60 dark:border-zinc-800/80">
           <div class="flex items-center justify-between mb-1">
-            <h2 class="text-base font-bold">📈 近 7 天喂养量趋势</h2>
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-orange-500/12 text-ios-orange font-semibold">奶粉 + 母乳</span>
+            <h2 class="text-base font-bold">📈 喂养量趋势（可左右滑动）</h2>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-orange-500/12 text-ios-orange font-semibold">近 30 天</span>
           </div>
-          <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-3">点击任意日期柱体查看当天详细喂养数据</p>
-          <div class="relative w-full h-52">
-            <canvas id="chart-feeding" class="w-full h-full"></canvas>
+          <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-3">左右滑动浏览历史日期，点击柱体查看当天详情</p>
+          <div id="chart-feeding-scroll" class="relative w-full h-52 overflow-x-auto no-scrollbar touch-pan-x">
+            <canvas id="chart-feeding" class="h-full block"></canvas>
           </div>
           <div id="trend-selected-feed-info" class="mt-3 p-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-xs">
             <span class="font-medium text-zinc-600 dark:text-zinc-300">今日喂养汇总</span>
@@ -610,12 +625,12 @@
         <!-- 图表二：近7天每日排泄与换尿布趋势图 -->
         <div class="bg-white dark:bg-[#1C1C1E] rounded-2xl p-4 shadow-2xs border border-zinc-200/60 dark:border-zinc-800/80">
           <div class="flex items-center justify-between mb-1">
-            <h2 class="text-base font-bold">💧🩲 近 7 天排泄与换尿布趋势</h2>
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-teal-500/12 text-ios-teal font-semibold">大小便 & 换尿布</span>
+            <h2 class="text-base font-bold">💧🩲 排泄与换尿布趋势（可左右滑动）</h2>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-teal-500/12 text-ios-teal font-semibold">近 30 天</span>
           </div>
-          <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-3">观察宝宝每日排泄与尿布更换规律</p>
-          <div class="relative w-full h-52">
-            <canvas id="chart-diaper" class="w-full h-full"></canvas>
+          <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-3">左右滑动查看历史记录，点击柱体查看当天详情</p>
+          <div id="chart-diaper-scroll" class="relative w-full h-52 overflow-x-auto no-scrollbar touch-pan-x">
+            <canvas id="chart-diaper" class="h-full block"></canvas>
           </div>
           <div id="trend-selected-diaper-info" class="mt-3 p-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-xs">
             <span class="font-medium text-zinc-600 dark:text-zinc-300">今日排泄汇总</span>
@@ -981,6 +996,33 @@
             </div>
             <span class="text-zinc-400">›</span>
           </button>
+        </div>
+
+        <!-- 🚀 版本号、更新说明与手动热更新 -->
+        <div class="bg-white dark:bg-[#1C1C1E] rounded-2xl p-4 shadow-2xs border border-zinc-200/60 dark:border-zinc-800/80 space-y-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl bg-blue-500/15 text-xl flex items-center justify-center">🚀</span>
+            <div>
+              <h2 class="text-base font-bold">版本与热更新</h2>
+              <p id="app-version-label" class="text-[11px] font-semibold text-ios-blue tabular-nums">当前版本：v2.2.3 (20261228.1)</p>
+            </div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+            <div class="font-bold text-zinc-700 dark:text-zinc-200 mb-0.5">当前版本更新说明</div>
+            <div id="app-build-note">版本与热更新升级为双按钮操作（检测更新最新版本 + 手动更新最新版本）；保留版本号、更新说明与未点击更新继续沿用当前界面；优化平板、曲线双指缩放与左右滑动体验。</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-check-ota-update" type="button" class="ios-btn py-2.5 px-3 rounded-xl bg-ios-blue text-white text-xs font-bold shadow-xs">🔍 检测更新最新版本</button>
+            <button id="btn-manual-apply-ota" type="button" class="ios-btn py-2.5 px-3 rounded-xl bg-zinc-200 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-300 text-xs font-bold">⬆️ 暂无新版本</button>
+          </div>
+          <div id="ota-check-status" class="text-[11px] text-zinc-500">仅在您手动点击更新后才会应用新界面，未点击时继续沿用当前版本。</div>
+          <details class="text-[11px] text-zinc-500">
+            <summary class="cursor-pointer font-semibold text-zinc-600 dark:text-zinc-400">高级：自定义热更新清单地址 (version.json)</summary>
+            <div class="mt-2 flex gap-1.5">
+              <input type="url" id="input-ota-manifest-url" placeholder="https://raw.githubusercontent.com/.../ota/version.json" class="w-full px-2.5 py-1.5 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[11px] text-zinc-800 dark:text-zinc-100" />
+              <button type="button" id="btn-save-ota-url" class="ios-btn px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-700 text-[11px] font-bold shrink-0">保存</button>
+            </div>
+          </details>
         </div>
 
       </section>
@@ -1469,6 +1511,38 @@
   </div>
 
   <!-- 纯原生零外部依赖脚本：直连 Supabase PostgREST + Local-First 架构 -->
+  <!-- OTA 热更新提示弹窗 -->
+  <div id="modal-ota-update" class="hidden fixed inset-0 z-[70] bg-black/50 ios-blur flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-[#1C1C1E] w-full sm:w-[400px] rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🎉</span>
+          <h3 class="text-base font-bold">发现新版本</h3>
+        </div>
+        <button type="button" data-close="modal-ota-update" class="modal-close-btn w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 text-sm">✕</button>
+      </div>
+      <div class="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-1.5 text-xs">
+        <div class="flex justify-between">
+          <span class="text-zinc-500">当前版本</span>
+          <span id="ota-cur-ver" class="font-semibold tabular-nums">--</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-zinc-500">最新版本</span>
+          <span id="ota-new-ver" class="font-bold text-ios-blue tabular-nums">--</span>
+        </div>
+        <div class="pt-1.5 mt-1.5 border-t border-zinc-200/80 dark:border-zinc-700/80">
+          <div class="text-[11px] font-bold text-zinc-700 dark:text-zinc-200 mb-0.5">更新说明</div>
+          <div id="ota-new-note" class="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">--</div>
+        </div>
+      </div>
+      <div id="ota-download-progress" class="hidden text-xs font-semibold text-ios-blue text-center py-1">正在下载更新包...</div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" id="btn-ota-cancel" data-close="modal-ota-update" class="modal-close-btn ios-btn py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-300">暂不更新</button>
+        <button type="button" id="btn-ota-apply" class="ios-btn py-2.5 rounded-xl bg-ios-blue text-white text-xs font-bold shadow-xs">立即更新</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       'use strict';
@@ -1476,6 +1550,12 @@
       // ==================== Supabase 云端配置（支持默认通道 + 他人自定义独立云端） ====================
       const DEFAULT_SUPABASE_URL = '';
       const DEFAULT_SUPABASE_ANON_KEY = '';
+      // ==================== 版本信息与手动热更新 (OTA) ====================
+      const APP_VERSION = 'v2.2.3';
+      const APP_BUILD = '20261228.1';
+      const APP_VERSION_NOTE = '版本与热更新升级为双按钮操作（检测更新最新版本 + 手动更新最新版本）；保留版本号、更新说明与未点击更新继续沿用当前界面；优化平板、曲线双指缩放与左右滑动体验。';
+      const DEFAULT_OTA_MANIFEST_URL = 'https://raw.githubusercontent.com/w7928746644-bit/baby_feeding_apk/ota/version.json';
+
       const DEFAULT_FAMILY_CODE = '';
 
       const SUPABASE_INIT_SQL = `-- 在 Supabase SQL Editor 中一键粘贴运行即可创建家庭云同步表
@@ -1871,6 +1951,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           autoSystemAlarmMode: 'off', // 'off' | 'ics' | 'ios_shortcut'
           iosShortcutName: '宝宝喂奶闹钟',
           autoSetAlarmOnLog: true,
+          otaManifestUrl: '',
           nextAlarmOverrides: {},
           configUpdatedAt: 0,
           buttonReminders: {
@@ -3109,10 +3190,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           }
           const rows = await res.json();
 
-          for (const delId of Array.from(state.deletedIds)) {
-            await deleteRecordFromCloud(delId);
-          }
-
+          const cloudIdsStillPresent = new Set();
           const cloudMap = new Map();
           let cloudConfig = null;
           rows.forEach(row => {
@@ -3123,10 +3201,18 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
               }
               return;
             }
+            cloudIdsStillPresent.add(row.payload.id);
             if (!state.deletedIds.has(row.payload.id)) {
               cloudMap.set(row.payload.id, row.payload);
             }
           });
+
+          // 仅对云端仍存在的已删除记录发送 DELETE，避免每次轮询重复发送历史删除请求
+          for (const delId of Array.from(state.deletedIds)) {
+            if (cloudIdsStillPresent.has(delId)) {
+              await deleteRecordFromCloud(delId);
+            }
+          }
 
           // 同步爸妈与家庭成员互通的按钮、身份与闹钟配置（按 ID 并集合并，避免互相覆盖）
           let configUpdatedFromCloud = false;
@@ -4174,6 +4260,28 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           .sort((a, b) => (a.dateStr || '').localeCompare(b.dateStr || ''));
       }
 
+      const growthZoom = { scale: 1, panX: 0, panY: 0, minScale: 1, maxScale: 4 };
+      function updateGrowthZoomUI() {
+        const badge = document.getElementById('growth-zoom-badge');
+        const resetBtn = document.getElementById('btn-growth-zoom-reset');
+        if (badge) badge.textContent = `${growthZoom.scale.toFixed(1)}x`;
+        if (resetBtn) resetBtn.classList.toggle('hidden', growthZoom.scale <= 1.02 && growthZoom.panX === 0 && growthZoom.panY === 0);
+      }
+      function clampGrowthPan(plotW, plotH) {
+        if (growthZoom.scale <= 1) {
+          growthZoom.scale = 1;
+          growthZoom.panX = 0;
+          growthZoom.panY = 0;
+          return;
+        }
+        const maxPanX = 0;
+        const minPanX = plotW - plotW * growthZoom.scale;
+        const maxPanY = 0;
+        const minPanY = plotH - plotH * growthZoom.scale;
+        growthZoom.panX = Math.max(minPanX, Math.min(maxPanX, growthZoom.panX));
+        growthZoom.panY = Math.max(minPanY, Math.min(maxPanY, growthZoom.panY));
+      }
+
       function drawWhoGrowthChart() {
         const canvas = document.getElementById('chart-who-growth');
         if (!canvas) return;
@@ -4199,7 +4307,6 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         const std = WHO_STANDARDS[gender];
         const growthList = getGrowthRecords();
 
-        // 动态确定横轴月龄显示区间（默认 0~12月，若宝宝大于 11 个月则展示 0~24月）
         const ageInfo = getBabyAgeInfo();
         const maxMonthDisplay = ageInfo.monthsFloat > 11 ? 24 : 12;
         const visibleIndices = std.months.map((m, i) => (m <= maxMonthDisplay ? i : -1)).filter(i => i !== -1);
@@ -4213,8 +4320,16 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         const plotW = w - pad.left - pad.right;
         const plotH = h - pad.top - pad.bottom;
 
-        const mapX = (m) => pad.left + (Math.min(maxMonthDisplay, Math.max(0, m)) / maxMonthDisplay) * plotW;
-        const mapY = (v) => pad.top + plotH - ((v - minY) / (maxY - minY)) * plotH;
+        clampGrowthPan(plotW, plotH);
+        updateGrowthZoomUI();
+
+        const mapX = (m) => pad.left + ((Math.min(maxMonthDisplay, Math.max(0, m)) / maxMonthDisplay) * plotW * growthZoom.scale) + growthZoom.panX;
+        const mapY = (v) => pad.top + ((plotH - ((v - minY) / (maxY - minY)) * plotH) * growthZoom.scale) + growthZoom.panY;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.clip();
 
         // 水平参考网格线
         ctx.strokeStyle = gridColor;
@@ -4319,6 +4434,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           ctx.textAlign = 'center';
           ctx.fillText('点击右上角“+ 记身高体重”绘制宝宝专属曲线', w / 2, h / 2);
         }
+        ctx.restore();
       }
 
       // ==================== 结合喂养与生长数据的综合评分报告引擎 ====================
@@ -4703,11 +4819,28 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         return days;
       }
 
-      function renderTrendCharts() {
-        const data = getLast7DaysData();
-        const avgFormula = Math.round(data.reduce((a, d) => a + d.formulaMl, 0) / 7);
-        const avgBreast = Math.round(data.reduce((a, d) => a + d.totalBreastMin, 0) / 7);
-        const avgDiaper = (data.reduce((a, d) => a + Math.max(d.diaperChangeCnt, d.peeCnt + d.poopCnt), 0) / 7).toFixed(1);
+      function getLastNDaysData(numDays = 30) {
+        const days = [];
+        for (let offset = -(numDays - 1); offset <= 0; offset++) {
+          const dateStr = getTodayStr(offset);
+          const s = summarizeDateRecords(dateStr);
+          days.push({
+            dateStr,
+            label: offset === 0 ? '今天' : dateStr.slice(5).replace('-', '/'),
+            totalExcretionOrDiaper: Math.max(s.diaperChangeCnt, s.peeCnt),
+            ...s
+          });
+        }
+        return days;
+      }
+
+      let trendChartsAutoScrolled = false;
+      function renderTrendCharts(preserveScroll = false) {
+        const data = getLastNDaysData(30);
+        const last7 = data.slice(-7);
+        const avgFormula = Math.round(last7.reduce((a, d) => a + d.formulaMl, 0) / 7);
+        const avgBreast = Math.round(last7.reduce((a, d) => a + d.totalBreastMin, 0) / 7);
+        const avgDiaper = (last7.reduce((a, d) => a + Math.max(d.diaperChangeCnt, d.peeCnt + d.poopCnt), 0) / 7).toFixed(1);
 
         const fEl = document.getElementById('avg-7d-formula');
         const bEl = document.getElementById('avg-7d-breast');
@@ -4716,6 +4849,13 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
         if (bEl) bEl.textContent = `${avgBreast} 分`;
         if (dEl) dEl.textContent = `${avgDiaper} 片`;
 
+        if (state.selectedTrendIndex == null || state.selectedTrendIndex < 0 || state.selectedTrendIndex >= data.length) {
+          state.selectedTrendIndex = data.length - 1;
+        }
+        if (!preserveScroll && !trendChartsAutoScrolled) {
+          state.selectedTrendIndex = data.length - 1;
+        }
+
         drawDualAxisChart('chart-feeding', data, {
           barKey: 'formulaMl',
           barColor: '#FF9500',
@@ -4723,8 +4863,10 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           lineKey: 'totalBreastMin',
           lineColor: '#FF2D55',
           lineLabel: '母乳时长(分)',
+          scrollable: true,
           onSelect: (idx) => {
             const d = data[idx];
+            if (!d) return;
             document.getElementById('trend-selected-feed-info').innerHTML = `
               <span class="font-semibold">${d.dateStr} 喂养详情</span>
               <span class="font-bold tabular-nums text-ios-orange">奶粉 ${d.formulaMl}ml · <span class="text-ios-pink">母乳 ${d.totalBreastMin}分</span></span>`;
@@ -4738,29 +4880,43 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           lineKey: 'poopCnt',
           lineColor: '#A2845E',
           lineLabel: '大便(次)',
+          scrollable: true,
           onSelect: (idx) => {
             const d = data[idx];
+            if (!d) return;
             document.getElementById('trend-selected-diaper-info').innerHTML = `
               <span class="font-semibold">${d.dateStr} 护理详情</span>
               <span class="font-bold tabular-nums text-ios-indigo">换尿布 ${d.diaperChangeCnt}片 · 小便 ${d.peeCnt}次 · <span class="text-ios-brown">大便 ${d.poopCnt}次</span></span>`;
           }
         });
+
+        if (!preserveScroll && !trendChartsAutoScrolled) {
+          requestAnimationFrame(() => {
+            ['chart-feeding-scroll', 'chart-diaper-scroll'].forEach(sid => {
+              const sc = document.getElementById(sid);
+              if (sc) sc.scrollLeft = sc.scrollWidth;
+            });
+            trendChartsAutoScrolled = true;
+          });
+        }
       }
 
       function drawDualAxisChart(canvasId, data, opts) {
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
         const dpr = window.devicePixelRatio || 2;
-        const rect = canvas.parentElement.getBoundingClientRect();
-        if (rect.width === 0) return;
+        const parentRect = canvas.parentElement.getBoundingClientRect();
+        if (parentRect.width === 0) return;
 
-        canvas.width = rect.width * dpr;
-        canvas.height = rect.height * dpr;
+        const w = opts.scrollable ? Math.max(parentRect.width, data.length * 52) : parentRect.width;
+        const h = parentRect.height;
+
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
         const ctx = canvas.getContext('2d');
         ctx.scale(dpr, dpr);
-
-        const w = rect.width;
-        const h = rect.height;
         const isDark = document.documentElement.classList.contains('dark');
         const textColor = isDark ? '#A1A1AA' : '#71717A';
         const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
@@ -4874,7 +5030,7 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
           const clickX = e.clientX - cRect.left;
           const idx = Math.max(0, Math.min(data.length - 1, Math.floor((clickX - pad.left) / stepX)));
           state.selectedTrendIndex = idx;
-          renderTrendCharts();
+          renderTrendCharts(true);
         };
 
         opts.onSelect(state.selectedTrendIndex);
@@ -6691,6 +6847,238 @@ GRANT ALL ON TABLE public.baby_records TO anon, authenticated;`;
             updateNotificationPermissionUI();
           }
         });
+
+        // 绑定身高体重曲线双指放大缩小、单指拖动、滚轮缩放与双击重置
+        (function initGrowthChartGestures() {
+          const wrap = document.getElementById('chart-who-growth-wrap');
+          const resetBtn = document.getElementById('btn-growth-zoom-reset');
+          if (!wrap) return;
+          let pinchStartDist = 0;
+          let pinchStartScale = 1;
+          let panStartX = 0;
+          let panStartY = 0;
+          let startPanX = 0;
+          let startPanY = 0;
+          let lastTapTs = 0;
+
+          const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+          wrap.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+              pinchStartDist = touchDist(e.touches[0], e.touches[1]);
+              pinchStartScale = growthZoom.scale;
+            } else if (e.touches.length === 1) {
+              const now = Date.now();
+              if (now - lastTapTs < 280) {
+                growthZoom.scale = 1;
+                growthZoom.panX = 0;
+                growthZoom.panY = 0;
+                drawWhoGrowthChart();
+                lastTapTs = 0;
+                return;
+              }
+              lastTapTs = now;
+              panStartX = e.touches[0].clientX;
+              panStartY = e.touches[0].clientY;
+              startPanX = growthZoom.panX;
+              startPanY = growthZoom.panY;
+            }
+          }, { passive: true });
+
+          wrap.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && pinchStartDist > 0) {
+              e.preventDefault();
+              const dist = touchDist(e.touches[0], e.touches[1]);
+              const nextScale = Math.max(growthZoom.minScale, Math.min(growthZoom.maxScale, pinchStartScale * (dist / pinchStartDist)));
+              const rect = wrap.getBoundingClientRect();
+              const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left - 32;
+              const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top - 18;
+              const ratio = nextScale / growthZoom.scale;
+              growthZoom.panX = midX - (midX - growthZoom.panX) * ratio;
+              growthZoom.panY = midY - (midY - growthZoom.panY) * ratio;
+              growthZoom.scale = nextScale;
+              drawWhoGrowthChart();
+            } else if (e.touches.length === 1 && growthZoom.scale > 1.02) {
+              e.preventDefault();
+              growthZoom.panX = startPanX + (e.touches[0].clientX - panStartX);
+              growthZoom.panY = startPanY + (e.touches[0].clientY - panStartY);
+              drawWhoGrowthChart();
+            }
+          }, { passive: false });
+
+          wrap.addEventListener('touchend', () => {
+            pinchStartDist = 0;
+          }, { passive: true });
+
+          wrap.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.15 : 0.87;
+            growthZoom.scale = Math.max(growthZoom.minScale, Math.min(growthZoom.maxScale, growthZoom.scale * factor));
+            drawWhoGrowthChart();
+          }, { passive: false });
+
+          if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+              growthZoom.scale = 1;
+              growthZoom.panX = 0;
+              growthZoom.panY = 0;
+              drawWhoGrowthChart();
+            });
+          }
+        })();
+
+        // 初始化版本号显示与手动 OTA 热更新检测
+        (function initManualOtaUpdater() {
+          const verLabel = document.getElementById('app-version-label');
+          const noteEl = document.getElementById('app-build-note');
+          const urlInput = document.getElementById('input-ota-manifest-url');
+          const saveUrlBtn = document.getElementById('btn-save-ota-url');
+          const checkBtn = document.getElementById('btn-check-ota-update');
+          const manualUpdateBtn = document.getElementById('btn-manual-apply-ota');
+          const statusEl = document.getElementById('ota-check-status');
+          const setManualBtnState = (manifest) => {
+            if (!manualUpdateBtn) return;
+            if (manifest && manifest.version) {
+              manualUpdateBtn.className = 'ios-btn py-2.5 px-3 rounded-xl bg-ios-green text-white text-xs font-bold shadow-xs';
+              manualUpdateBtn.textContent = `⬆️ 手动更新至 ${manifest.version}`;
+            } else {
+              manualUpdateBtn.className = 'ios-btn py-2.5 px-3 rounded-xl bg-zinc-200 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-300 text-xs font-bold';
+              manualUpdateBtn.textContent = '⬆️ 暂无新版本';
+            }
+          };
+          const modal = document.getElementById('modal-ota-update');
+          const applyBtn = document.getElementById('btn-ota-apply');
+          const progEl = document.getElementById('ota-download-progress');
+
+          let pendingManifest = null;
+          const getUpdater = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorUpdater) || null;
+          const getManifestUrl = () => ((state.settings && state.settings.otaManifestUrl) || DEFAULT_OTA_MANIFEST_URL).trim();
+
+          if (verLabel) verLabel.textContent = `当前版本：${APP_VERSION} (${APP_BUILD})`;
+          if (noteEl) noteEl.textContent = APP_VERSION_NOTE;
+          if (urlInput) urlInput.value = getManifestUrl();
+
+          // 通知原生热更新插件当前版本启动正常，防止误回滚
+          try {
+            const up = getUpdater();
+            if (up && typeof up.notifyAppReady === 'function') up.notifyAppReady();
+          } catch (e) {}
+
+          if (saveUrlBtn && urlInput) {
+            saveUrlBtn.addEventListener('click', () => {
+              state.settings.otaManifestUrl = urlInput.value.trim();
+              saveLocalState();
+              showToast('已保存热更新清单地址', '✅');
+            });
+          }
+
+          const parseSemver = (v) => String(v || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+          const isNewerRelease = (remoteVer, remoteBuild) => {
+            const rv = parseSemver(remoteVer);
+            const lv = parseSemver(APP_VERSION);
+            for (let i = 0; i < Math.max(rv.length, lv.length); i++) {
+              const a = rv[i] || 0, b = lv[i] || 0;
+              if (a > b) return true;
+              if (a < b) return false;
+            }
+            return String(remoteBuild || '') > String(APP_BUILD || '');
+          };
+
+          if (checkBtn) {
+            checkBtn.addEventListener('click', async () => {
+              const mUrl = getManifestUrl();
+              if (!mUrl) {
+                showToast('请先配置热更新清单地址', '⚠️');
+                return;
+              }
+              checkBtn.disabled = true;
+              checkBtn.textContent = '检测中...';
+              if (statusEl) statusEl.textContent = '正在检测最新版本...';
+              try {
+                const sep = mUrl.includes('?') ? '&' : '?';
+                const res = await fetch(`${mUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || !data.version || !data.url) throw new Error('清单格式无效');
+                if (isNewerRelease(data.version, data.build)) {
+                  pendingManifest = data;
+                  setManualBtnState(data);
+                  document.getElementById('ota-cur-ver').textContent = `${APP_VERSION} (${APP_BUILD})`;
+                  document.getElementById('ota-new-ver').textContent = `${data.version}${data.build ? ' (' + data.build + ')' : ''}`;
+                  document.getElementById('ota-new-note').textContent = data.note || '常规体验优化与问题修复。';
+                  if (progEl) progEl.classList.add('hidden');
+                  if (applyBtn) {
+                    applyBtn.disabled = false;
+                    applyBtn.textContent = '立即更新';
+                  }
+                  if (modal) modal.classList.remove('hidden');
+                  if (statusEl) statusEl.textContent = `发现新版本 ${data.version}，等待您手动确认是否更新。`;
+                } else {
+                  pendingManifest = null;
+                  setManualBtnState(null);
+                  if (statusEl) statusEl.textContent = `当前已是最新版本（${APP_VERSION}），暂无更新。`;
+                  showToast('当前已是最新版本，暂无更新', '✅');
+                }
+              } catch (err) {
+                if (statusEl) statusEl.textContent = `检测更新失败（${(err && err.message) || '网络异常'}），继续使用当前版本。`;
+                showToast('检测更新失败，请稍后重试', '⚠️');
+              } finally {
+                checkBtn.disabled = false;
+                checkBtn.textContent = '检测更新最新版本';
+              }
+            });
+          }
+
+          if (manualUpdateBtn) {
+            manualUpdateBtn.addEventListener('click', () => {
+              if (!pendingManifest) {
+                showToast('暂无检测到新版本，请先点击「检测更新最新版本」', 'ℹ️');
+                return;
+              }
+              document.getElementById('ota-cur-ver').textContent = `${APP_VERSION} (${APP_BUILD})`;
+              document.getElementById('ota-new-ver').textContent = `${pendingManifest.version}${pendingManifest.build ? ' (' + pendingManifest.build + ')' : ''}`;
+              document.getElementById('ota-new-note').textContent = pendingManifest.note || '常规体验优化与问题修复。';
+              if (progEl) progEl.classList.add('hidden');
+              if (applyBtn) {
+                applyBtn.disabled = false;
+                applyBtn.textContent = '立即更新';
+              }
+              if (modal) modal.classList.remove('hidden');
+            });
+          }
+
+          if (applyBtn) {
+            applyBtn.addEventListener('click', async () => {
+              if (!pendingManifest) return;
+              const up = getUpdater();
+              if (!up || typeof up.download !== 'function' || typeof up.set !== 'function') {
+                showToast('请在安装后的手机/平板 App 中使用原生热更新', 'ℹ️');
+                if (modal) modal.classList.add('hidden');
+                return;
+              }
+              applyBtn.disabled = true;
+              applyBtn.textContent = '下载中...';
+              if (progEl) {
+                progEl.classList.remove('hidden');
+                progEl.textContent = '正在下载更新包，请稍候...';
+              }
+              try {
+                const verKey = `${pendingManifest.version}-${pendingManifest.build || Date.now()}`;
+                const bundle = await up.download({
+                  url: pendingManifest.url,
+                  version: verKey
+                });
+                if (progEl) progEl.textContent = '下载完成，正在切换至新版本...';
+                await up.set(bundle);
+              } catch (err) {
+                if (progEl) progEl.textContent = `更新失败：${(err && err.message) || '请检查网络后重试'}`;
+                applyBtn.disabled = false;
+                applyBtn.textContent = '重试更新';
+                showToast('热更新下载失败，已保留当前界面', '⚠️');
+              }
+            });
+          }
+        })();
 
         const handleViewportChange = () => {
           if (state.activeTab === 'growth') renderGrowthAndReportView();
