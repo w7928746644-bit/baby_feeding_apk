@@ -1,0 +1,8 @@
+{
+  "version": "v2.2.3",
+  "build": "20261228.1",
+  "note": "版本与热更新升级为双按钮操作（检测更新最新版本 + 手动更新最新版本）；保留版本号、更新说明与未点击更新继续沿用当前界面；优化平板、曲线双指缩放与左右滑动体验。",
+  "url": "https://raw.githubusercontent.com/w7928746644-bit/baby_feeding_apk/ota/bundle.zip?v=20261228.1",
+  "size": 121276,
+  "publishedAt": "2026-12-28T04:32:19.219215+00:00"
+}
